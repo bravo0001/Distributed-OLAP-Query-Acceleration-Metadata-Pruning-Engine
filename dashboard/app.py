@@ -33,7 +33,7 @@ REGION_OPTIONS = ["ALL", "us-east-1", "eu-west-1", "ap-south-1", "ap-northeast-1
 STATUS_OPTIONS = ["ALL", "200", "404", "500"]
 
 
-@st.cache_resource
+@st.cache_resource(on_release=lambda res: res[0].close())
 def get_engine_resources() -> tuple[MetadataCatalog, QueryOptimizer]:
     """Initialize shared MetadataCatalog and QueryOptimizer (persisting LRU cache across reruns)."""
     catalog = MetadataCatalog(db_path=DB_PATH)
@@ -219,7 +219,7 @@ def main() -> None:
         options=["Clustered (Sorted)", "Randomly Skewed"],
         index=0,
     )
-    if st.sidebar.button("Ingest Stream Batch", use_container_width=True, type="primary"):
+    if st.sidebar.button("Ingest Stream Batch", width="stretch", type="primary"):
         ingest_summary = _ingest_dataset(catalog, num_rows, distribution_mode)
         st.session_state["last_ingest"] = ingest_summary
         st.sidebar.success(
@@ -230,7 +230,7 @@ def main() -> None:
 
     st.sidebar.divider()
     st.sidebar.subheader("Storage Maintenance")
-    if st.sidebar.button("Run Background Compaction", use_container_width=True):
+    if st.sidebar.button("Run Background Compaction", width="stretch"):
         compactor = CompactionWorker(catalog=catalog, storage_dir=DATA_LAKE_DIR)
         compaction_summary = compactor.compact_small_partitions()
         st.session_state["last_compaction"] = compaction_summary
@@ -245,7 +245,7 @@ def main() -> None:
 
     st.sidebar.divider()
     st.sidebar.subheader("Cache Control")
-    if st.sidebar.button("Clear LRU Vector Cache", use_container_width=True):
+    if st.sidebar.button("Clear LRU Vector Cache", width="stretch"):
         optimizer.clear_cache()
         st.sidebar.info("Cleared Arrow LRU vector cache (next query will read cold from disk).")
     st.sidebar.caption(
@@ -313,7 +313,7 @@ def main() -> None:
     execute_clicked = st.button(
         "Execute & Benchmark Query",
         type="primary",
-        use_container_width=True,
+        width="stretch",
         disabled=not bool(active_partitions),
     )
 
@@ -421,7 +421,7 @@ def main() -> None:
                 )
                 .properties(height=280)
             )
-            st.altair_chart(lat_chart, use_container_width=True)
+            st.altair_chart(lat_chart, width="stretch")
 
         with chart_col2:
             st.markdown("#### Bytes Read from Disk")
@@ -452,7 +452,7 @@ def main() -> None:
                 )
                 .properties(height=280)
             )
-            st.altair_chart(io_chart, use_container_width=True)
+            st.altair_chart(io_chart, width="stretch")
 
         with st.expander("EXPLAIN ANALYZE Execution Plan", expanded=True):
             c_left, c_right = st.columns(2)
@@ -479,7 +479,7 @@ def main() -> None:
             with st.expander("Sample Matching Records (up to 100 rows)", expanded=False):
                 st.dataframe(
                     pd.DataFrame(benchmark["pruned"]["records"]),
-                    use_container_width=True,
+                    width="stretch",
                 )
 
 

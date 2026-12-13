@@ -1,8 +1,9 @@
-"""Smoke and unit tests for Step 5: Dashboard helpers and catalog snapshot listing."""
+"""Smoke and end-to-end tests for Step 5: Dashboard helpers and Streamlit UI."""
 
 from __future__ import annotations
 
 import random
+import warnings
 from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
@@ -44,7 +45,9 @@ def test_dashboard_batch_builder_modes() -> None:
     assert len(skewed) == 200
 
 
-def test_streamlit_app_renders_cleanly(tmp_path: Path, monkeypatch: object) -> None:
+def test_streamlit_app_end_to_end_no_deprecation_warnings(
+    tmp_path: Path, monkeypatch: object
+) -> None:
     import streamlit as st
 
     db_path = tmp_path / "catalog.db"
@@ -55,10 +58,44 @@ def test_streamlit_app_renders_cleanly(tmp_path: Path, monkeypatch: object) -> N
 
     app_path = Path(__file__).resolve().parent.parent / "dashboard" / "app.py"
     try:
-        at = AppTest.from_file(str(app_path))
-        at.run(timeout=15)
-        assert not at.exception
-        assert len(at.title) == 1
-        assert "Distributed OLAP Metadata Pruning Engine" in at.title[0].value
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", DeprecationWarning)
+
+            at = AppTest.from_file(str(app_path))
+            at.run(timeout=20)
+            assert not at.exception
+            assert len(at.title) == 1
+            assert "Distributed OLAP Metadata Pruning Engine" in at.title[0].value
+
+            # Simulate ingestion of 250,000 rows (5 partitions of 50k)
+            at.sidebar.slider[0].set_value(250_000)
+            at.sidebar.button[0].click().run(timeout=30)
+            assert not at.exception
+            assert any("Ingested 250,000 rows" in msg.value for msg in at.sidebar.success)
+
+            # Execute Naive vs Pruned benchmark query
+            at.button[0].click().run(timeout=20)
+            assert not at.exception
+            assert len(at.metric) == 4
+            assert at.metric[3].value == "250,000"
+
+            # Clear LRU Vector Cache and re-run query (cold read)
+            at.sidebar.button[2].click().run(timeout=20)
+            assert not at.exception
+            at.button[0].click().run(timeout=20)
+            assert not at.exception
+
+            # Trigger Background Compaction (merges the 5 50k partitions < 100k into 1)
+            at.sidebar.button[1].click().run(timeout=20)
+            assert not at.exception
+            assert any("Merged 5 partitions" in msg.value for msg in at.sidebar.success)
+
+            streamlit_deprecations = [
+                str(w.message)
+                for w in caught
+                if issubclass(w.category, DeprecationWarning)
+                and "use_container_width" in str(w.message)
+            ]
+            assert streamlit_deprecations == []
     finally:
         st.cache_resource.clear()

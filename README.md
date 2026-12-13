@@ -61,8 +61,8 @@ This engine eliminates unnecessary I/O before touching disk by maintaining light
 
 | Scan Mode | Partitions Scanned | Files Skipped (%) | Disk Bytes Read | Query Latency (ms) | Speedup Factor |
 |---|---:|---:|---:|---:|---:|
-| Naive Full Scan | 20 / 20 | 0.00% | 10.89 MB (11,415,224 B) | 365.59 ms | 1.00x |
-| Metadata Pruned Scan (Cold Cache) | 1 / 20 | 95.00% | 558.67 KB (572,076 B) | 7.52 ms | 48.61x |
+| Naive Full Scan | 20 / 20 | 0.00% | 10.89 MB (11,415,224 B) | 346.53 ms | 1.00x |
+| Metadata Pruned Scan (Cold Cache) | 1 / 20 | 95.00% | 558.67 KB (572,076 B) | 7.86 ms | 44.08x |
 
 ---
 

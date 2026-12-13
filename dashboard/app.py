@@ -805,22 +805,29 @@ def main() -> None:
     # Top Telemetry Header & Snapshot State
     # ------------------------------------------------------------------
     snapshots = catalog.list_snapshots()
-    snapshot_choices: list[int | None] = [None] + [int(s["snapshot_id"]) for s in snapshots]
-    snapshot_labels: dict[int | None, str] = {
-        None: f"LATEST (SNAP #{snapshots[0]['snapshot_id']})" if snapshots else "LATEST (EMPTY)"
-    }
+    snapshot_id_map: dict[str, int | None] = {"LATEST": None}
     for snap in snapshots:
         sid = int(snap["snapshot_id"])
-        snapshot_labels[sid] = f"SNAP #{sid} // {snap['description']}"
+        label = f"SNAP #{sid} // {snap['description']}"
+        snapshot_id_map[label] = sid
+    snapshot_choices = list(snapshot_id_map.keys())
 
-    active_snapshot_preview = st.session_state.get("snapshot_selector")
+    raw_preview_key = st.session_state.get("snapshot_selector", "LATEST")
+    active_snapshot_preview = snapshot_id_map.get(raw_preview_key, None)
     active_partitions = catalog.get_active_partitions(snapshot_id=active_snapshot_preview)
     total_rows_visible = sum(int(p.get("row_count") or 0) for p in active_partitions)
+
+    latest_header_label = (
+        f"LATEST (SNAP #{snapshots[0]['snapshot_id']})" if snapshots else "LATEST (EMPTY)"
+    )
+    header_snapshot_label = (
+        latest_header_label if active_snapshot_preview is None else str(raw_preview_key)
+    )
 
     _render_header_bar(
         active_count=len(active_partitions),
         total_rows=total_rows_visible,
-        snapshot_label=snapshot_labels.get(active_snapshot_preview, "LATEST"),
+        snapshot_label=header_snapshot_label,
     )
 
     # ------------------------------------------------------------------
@@ -882,12 +889,14 @@ def main() -> None:
 
     c_snap, c_exec = st.columns([3, 1], vertical_alignment="bottom", gap="small")
     with c_snap:
-        selected_snapshot = st.selectbox(
+        if st.session_state.get("snapshot_selector") not in snapshot_id_map:
+            st.session_state["snapshot_selector"] = "LATEST"
+        selected_snapshot_label = st.selectbox(
             "Snapshot ID (Time Travel)",
             options=snapshot_choices,
-            format_func=lambda sid: snapshot_labels.get(sid, str(sid)),
             key="snapshot_selector",
         )
+        selected_snapshot = snapshot_id_map.get(selected_snapshot_label, None)
     with c_exec:
         execute_clicked = st.button(
             "EXECUTE & BENCHMARK",

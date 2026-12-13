@@ -106,6 +106,20 @@ def test_streamlit_app_end_to_end_no_deprecation_warnings(
             at.sidebar.select_slider(key="sim_row_count").set_value(250_000)
             at.sidebar.button(key="ingest_batch").click().run(timeout=30)
             assert not at.exception
+            assert at.selectbox(key="snapshot_selector").value == "LATEST"
+
+            # Time-travel to Snapshot #1 and execute query
+            snap1_option = next(
+                opt for opt in at.selectbox(key="snapshot_selector").options if opt.startswith("SNAP #1 //")
+            )
+            at.selectbox(key="snapshot_selector").set_value(snap1_option).run(timeout=20)
+            assert not at.exception
+            at.button(key="execute_benchmark").click().run(timeout=20)
+            assert not at.exception
+
+            # Switch back to LATEST and run selective predicates
+            at.selectbox(key="snapshot_selector").set_value("LATEST").run(timeout=20)
+            assert not at.exception
 
             # Select selective predicates and run Execute & Benchmark
             at.slider(key="ts_window_pct").set_value((40, 100))

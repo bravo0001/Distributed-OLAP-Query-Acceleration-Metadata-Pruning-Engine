@@ -1,4 +1,4 @@
-"""Smoke and end-to-end tests for Step 5: Dashboard helpers and Streamlit UI."""
+"""Smoke and end-to-end tests for Step 5: Systems Telemetry Console."""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ from streamlit.testing.v1 import AppTest
 
 import dashboard.app as app_module
 from engine.catalog import MetadataCatalog
+from engine.ingestion import MicroBatchIngestor
+from engine.query_optimizer import QueryOptimizer
 
 
 def test_catalog_list_snapshots_descending(tmp_path: Path) -> None:
@@ -38,11 +40,42 @@ def test_dashboard_batch_builder_modes() -> None:
         part_idx=0,
         num_partitions=4,
         rows_in_batch=200,
-        mode="Randomly Skewed",
+        mode="Skewed (Random)",
         base_timestamp=1700000000,
         rng=rng,
     )
     assert len(skewed) == 200
+
+
+def test_explain_partition_decisions(tmp_path: Path) -> None:
+    with MetadataCatalog(db_path=tmp_path / "catalog.db") as catalog:
+        ingestor = MicroBatchIngestor(catalog=catalog, storage_dir=tmp_path / "lake", batch_size=50)
+        rng = random.Random(1)
+        for p in range(4):
+            batch = app_module._build_batch_records(
+                part_idx=p,
+                num_partitions=4,
+                rows_in_batch=50,
+                mode="Clustered (Sorted)",
+                base_timestamp=1700000000,
+                rng=rng,
+            )
+            ingestor.ingest_batch(batch)
+
+        optimizer = QueryOptimizer(catalog=catalog)
+        decisions = optimizer.explain_partition_decisions(
+            filters={
+                "min_timestamp": 1700000000 + 2 * 3600,
+                "max_timestamp": 1700000000 + 4 * 3600,
+                "region": "ap-south-1",
+                "status_code": 500,
+            }
+        )
+        assert len(decisions) == 4
+        assert decisions[0]["status"] == "PRUNED: ZONE-MAP"
+        assert decisions[1]["status"] == "PRUNED: ZONE-MAP"
+        assert decisions[2]["status"] == "PRUNED: BLOOM FILTER"
+        assert decisions[3]["status"] == "SCANNED"
 
 
 def test_streamlit_app_end_to_end_no_deprecation_warnings(
@@ -64,31 +97,39 @@ def test_streamlit_app_end_to_end_no_deprecation_warnings(
             at = AppTest.from_file(str(app_path))
             at.run(timeout=20)
             assert not at.exception
-            assert len(at.title) == 1
-            assert "Distributed OLAP Metadata Pruning Engine" in at.title[0].value
+            assert any(
+                "OLAP METADATA PRUNING ENGINE // OBSERVABILITY CONSOLE" in el.value
+                for el in at.html
+            )
 
             # Simulate ingestion of 250,000 rows (5 partitions of 50k)
-            at.sidebar.slider[0].set_value(250_000)
-            at.sidebar.button[0].click().run(timeout=30)
+            at.sidebar.select_slider(key="sim_row_count").set_value(250_000)
+            at.sidebar.button(key="ingest_batch").click().run(timeout=30)
             assert not at.exception
-            assert any("Ingested 250,000 rows" in msg.value for msg in at.sidebar.success)
 
-            # Execute Naive vs Pruned benchmark query
-            at.button[0].click().run(timeout=20)
+            # Select selective predicates and run Execute & Benchmark
+            at.slider(key="ts_window_pct").set_value((40, 100))
+            at.selectbox(key="region_selector").set_value("ap-south-1")
+            at.selectbox(key="status_selector").set_value("500")
+            at.button(key="execute_benchmark").click().run(timeout=20)
             assert not at.exception
-            assert len(at.metric) == 4
-            assert at.metric[3].value == "250,000"
 
-            # Clear LRU Vector Cache and re-run query (cold read)
-            at.sidebar.button[2].click().run(timeout=20)
+            rendered_html = "\n".join(el.value for el in at.html)
+            assert "PARTITION PRUNING MATRIX" in rendered_html
+            assert "EXPLAIN ANALYZE // EXECUTION PLAN TREE" in rendered_html
+            assert "SCANNED" in rendered_html
+
+            # Flush LRU Cache and re-run query
+            at.sidebar.button(key="flush_lru_cache").click().run(timeout=20)
             assert not at.exception
-            at.button[0].click().run(timeout=20)
+            at.button(key="execute_benchmark").click().run(timeout=20)
             assert not at.exception
 
             # Trigger Background Compaction (merges the 5 50k partitions < 100k into 1)
-            at.sidebar.button[1].click().run(timeout=20)
+            at.sidebar.button(key="run_compaction").click().run(timeout=20)
             assert not at.exception
-            assert any("Merged 5 partitions" in msg.value for msg in at.sidebar.success)
+            sidebar_html = "\n".join(el.value for el in at.sidebar.html)
+            assert "COMPACTED: 5 FILES" in sidebar_html
 
             streamlit_deprecations = [
                 str(w.message)

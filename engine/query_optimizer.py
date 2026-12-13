@@ -140,6 +140,41 @@ class QueryOptimizer:
         with self._cache_lock:
             self._cache.clear()
 
+    def explain_partition_decisions(
+        self,
+        filters: dict[str, Any] | None = None,
+        snapshot_id: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return per-partition pruning decisions (SCANNED, PRUNED: ZONE-MAP, or PRUNED: BLOOM FILTER)."""
+        active_filters = filters or {}
+        resolved_snapshot_id = (
+            snapshot_id if snapshot_id is not None else self.catalog.get_latest_snapshot_id()
+        )
+        partitions = self.catalog.get_active_partitions(snapshot_id=resolved_snapshot_id)
+        decisions: list[dict[str, Any]] = []
+
+        for idx, part in enumerate(partitions, start=1):
+            if _eliminated_by_zonemap(part, active_filters):
+                status = "PRUNED: ZONE-MAP"
+            elif _eliminated_by_bloom(part, active_filters):
+                status = "PRUNED: BLOOM FILTER"
+            else:
+                status = "SCANNED"
+
+            decisions.append(
+                {
+                    "index": idx,
+                    "label": f"P-{idx:02d}",
+                    "file_name": Path(part["file_path"]).name,
+                    "row_count": int(part.get("row_count") or 0),
+                    "file_size_bytes": _partition_file_size(part),
+                    "min_timestamp": part.get("min_timestamp"),
+                    "max_timestamp": part.get("max_timestamp"),
+                    "status": status,
+                }
+            )
+        return decisions
+
     def _read_with_cache(
         self,
         partition: dict[str, Any],

@@ -56,15 +56,13 @@ This engine eliminates unnecessary I/O before touching disk by maintaining light
 
 ## 3. Empirical Benchmark Results
 
-Measured by running `benchmarks/run_benchmark.py` end-to-end over gRPC:
-- **Dataset:** `1,000,000` synthetic rows ingested via `StreamIngest` across `20` Snappy Parquet partitions (`50,000` rows each; ingestion completed in `109,842.33 ms`).
-- **Selective Query:** `min_timestamp=1700046800`, `max_timestamp=1700061199`, `region='ap-south-1'`, `status_code=500`.
-- **Verified Matches:** `500` rows (100% parity between Naive and Pruned modes; `16` partitions eliminated by Zone Maps, `3` eliminated by Bloom Filters).
+- **Dataset:** 1,000,000 synthetic events ingested across 20 Parquet partitions via gRPC (`127.0.0.1`)
+- **Test Query:** `min_timestamp=1700046800, max_timestamp=1700061199, region='ap-south-1', status_code=500` (500 matching rows verified; 16 partitions pruned via Zone Maps, 3 partitions pruned via Bloom Filters)
 
 | Scan Mode | Partitions Scanned | Files Skipped (%) | Disk Bytes Read | Query Latency (ms) | Speedup Factor |
 |---|---:|---:|---:|---:|---:|
-| Naive Full Scan | 20 / 20 | 0.00% | 10.89 MB (11,415,224 B) | 229.25 ms | 1.00x |
-| Metadata Pruned Scan (Cold Cache) | 1 / 20 | 95.00% | 558.67 KB (572,076 B) | 3.14 ms | 72.99x |
+| Naive Full Scan | 20 / 20 | 0.00% | 10.89 MB (11,415,224 B) | 365.59 ms | 1.00x |
+| Metadata Pruned Scan (Cold Cache) | 1 / 20 | 95.00% | 558.67 KB (572,076 B) | 7.52 ms | 48.61x |
 
 ---
 

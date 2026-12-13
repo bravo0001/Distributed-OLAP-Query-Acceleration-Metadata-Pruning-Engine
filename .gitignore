@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+.env
+.DS_Store
+storage/*.parquet
+storage/data_lake/*.parquet
+storage/*.db
+storage/*.db-wal
+storage/*.db-shm

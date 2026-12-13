@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package olap;
+
+message EventRecord {
+  int64 timestamp = 1;
+  int64 user_id = 2;
+  string region = 3;
+  double amount = 4;
+  int32 status_code = 5;
+}
+
+message IngestBatchResponse {
+  int32 rows_ingested = 1;
+  int32 partitions_created = 2;
+  double processing_time_ms = 3;
+}
+
+message QueryRequest {
+  int64 min_timestamp = 1;
+  int64 max_timestamp = 2;
+  double min_amount = 3;
+  string region = 4;
+  int32 status_code = 5;
+  int32 snapshot_id = 6;
+  bool use_pruning = 7;
+}
+
+message QueryResponse {
+  int32 matching_rows_count = 1;
+  int32 total_partitions = 2;
+  int32 partitions_scanned = 3;
+  int32 eliminated_by_zonemap = 4;
+  int32 eliminated_by_bloom = 5;
+  int64 bytes_read_from_disk = 6;
+  double io_reduction_pct = 7;
+  double latency_ms = 8;
+  string explain_plan_json = 9;
+}
+
+service OLAPEngine {
+  rpc StreamIngest(stream EventRecord) returns (IngestBatchResponse);
+  rpc ExecuteQuery(QueryRequest) returns (QueryResponse);
+}

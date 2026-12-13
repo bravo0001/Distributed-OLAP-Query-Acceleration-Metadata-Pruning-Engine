@@ -1,0 +1,8 @@
+pyarrow
+grpcio
+grpcio-tools
+numpy
+psutil
+streamlit
+pandas
+pytest
